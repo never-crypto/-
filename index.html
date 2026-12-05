@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Выживание под землёй</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0d0d0d;
+            color: #f0f0f0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        #ui {
+            display: flex;
+            gap: 25px;
+            background: #1a1a1a;
+            padding: 12px 25px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            margin-bottom: 10px;
+            font-size: 16px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        .stat {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .highlight {
+            color: #ffaa00;
+            font-weight: bold;
+        }
+        canvas {
+            border: 3px solid #2a2a2a;
+            border-radius: 4px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.9);
+            cursor: crosshair;
+            background-color: #000;
+        }
+        #controls {
+            margin-top: 10px;
+            color: #888;
+            font-size: 14px;
+        }
+        #message {
+            position: absolute;
+            top: 80px;
+            background: rgba(200, 50, 50, 0.9);
+            padding: 8px 16px;
+            border-radius: 5px;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div class="stat">⛏️ Инструмент: <span class="highlight">Железная кирка</span></div>
+        <div class="stat">⚫ Уголь: <span id="coalCount" class="highlight">2</span></div>
+        <div class="stat">🔥 Факелов поставлено: <span id="torchCount" class="highlight">0</span></div>
+    </div>
+
+    <div id="message">Недостаточно угля для создания факела!</div>
+    <canvas id="gameCanvas" width="800" height="560"></canvas>
+
+    <div id="controls">
+        [WASD / Стрелки] — Движение &nbsp;|&nbsp; [ЛКМ по блоку рядом] — Копать киркой &nbsp;|&nbsp; [F] — Создать и поставить факел (1 уголь)
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const coalDisplay = document.getElementById('coalCount');
+    const torchDisplay = document.getElementById('torchCount');
+    const msgBox = document.getElementById('message');
+
+    // Настройки сетки
+    const TILE_SIZE = 40;
+    const COLS = canvas.width / TILE_SIZE;  // 20
+    const ROWS = canvas.height / TILE_SIZE; // 14
+
+    // Типы блоков: 0 - пол, 1 - камень, 2 - угольная жила
+    let map = [];
+    let torches = [];
+    let particles = [];
+
+    // Игрок
+    const player = {
+        x: 10,
+        y: 7,
+        coal: 2, // Стартовый запас на 2 факела
+        swingTimer: 0,
+        facing: 1 // 1 право, -1 лево
+    };
+
+    // Генерация пещеры
+    function initMap() {
+        map = [];
+        for (let y = 0; y < ROWS; y++) {
+            let row = [];
+            for (let x = 0; x < COLS; x++) {
+                // Границы карты неразрушимы (сделаем их просто плотным камнем)
+                if (x === 0 || x === COLS - 1 || y === 0 || y === ROWS - 1) {
+                    row.push(1);
+                } else {
+                    let rand = Math.random();
+                    if (rand < 0.35) {
+                        row.push(0); // Пустое пространство (пещера)
+                    } else if (rand < 0.82) {
+                        row.push(1); // Обычный камень
+                    } else {
+                        row.push(2); // Угольная жила
+                    }
+                }
+            }
+            map.push(row);
+        }
+
+        // Расчищаем стартовую зону вокруг игрока
+        for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+                map[player.y + dy][player.x + dx] = 0;
+            }
+        }
+    }
+
+    // Показ уведомления
+    let msgTimeout;
+    function showMessage(text) {
+        msgBox.innerText = text;
+        msgBox.style.opacity = 1;
+        clearTimeout(msgTimeout);
+        msgTimeout = setTimeout(() => {
+            msgBox.style.opacity = 0;
+        }, 2000);
+    }
+
+    // Создание частиц при ударе киркой
+    function spawnParticles(x, y, color) {
+        for (let i = 0; i < 8; i++) {
+            particles.push({
+                x: x * TILE_SIZE + TILE_SIZE / 2,
+                y: y * TILE_SIZE + TILE_SIZE / 2,
+                vx: (Math.random() - 0.5) * 6,
+                vy: (Math.random() - 0.5) * 6,
+                life: 20,
+                color: color
+            });
+        }
+    }
+
+    // Управление клавиатурой
+    window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        let nx = player.x;
+        let ny = player.y;
+
+        if (key === 'w' || key === 'ц' || key === 'arrowup') ny--;
+        if (key === 's' || key === 'ы' || key === 'arrowdown') ny++;
+        if (key === 'a' || key === 'ф' || key === 'arrowleft') { nx--; player.facing = -1; }
+        if (key === 'd' || key === 'в' || key === 'arrowright') { nx++; player.facing = 1; }
+
+        // Проверка столкновений при движении
+        if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
+            if (map[ny][nx] === 0) {
+                player.x = nx;
+                player.y = ny;
+            }
+        }
+
+        // Крафт и установка факела на клавишу F (или рус. А)
+        if (key === 'f' || key === 'а') {
+            placeTorch();
+        }
+    });
+
+    // Функция установки факела
+    function placeTorch() {
+        // Проверяем, нет ли уже факела на этой клетке
+        const exists = torches.some(t => t.x === player.x && t.y === player.y);
+        if (exists) {
+            showMessage("Здесь уже стоит факел!");
+            return;
+        }
+
+        if (player.coal > 0) {
+            player.coal--;
+            torches.push({ x: player.x, y: player.y, flicker: 0 });
+            updateUI();
+        } else {
+            showMessage("Нужен 1 уголь для крафта факела! Добывайте уголь киркой.");
+        }
+    }
+
+    // Добыча блоков мышью (Железная кирка)
+    canvas.addEventListener('mousedown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clickX = Math.floor((e.clientX - rect.left) / TILE_SIZE);
+        const clickY = Math.floor((e.clientY - rect.top) / TILE_SIZE);
+
+        // Нельзя ломать внешние стены
+        if (clickX <= 0 || clickX >= COLS - 1 || clickY <= 0 || clickY >= ROWS - 1) return;
+
+        // Проверка дистанции (можно копать только соседние клетки, включая диагональ)
+        const dist = Math.max(Math.abs(clickX - player.x), Math.abs(clickY - player.y));
+        
+        if (dist === 1 && map[clickY][clickX] !== 0) {
+            player.swingTimer = 10; // Анимация взмаха киркой
+            if (clickX < player.x) player.facing = -1;
+            if (clickX > player.x) player.facing = 1;
+
+            if (map[clickY][clickX] === 2) {
+                // Добыт уголь
+                player.coal++;
+                spawnParticles(clickX, clickY, '#111111');
+                updateUI();
+            } else {
+                // Добыт камень
+                spawnParticles(clickX, clickY, '#666666');
+            }
+            
+            map[clickY][clickX] = 0; // Блок разрушен
+        }
+    });
+
+    function updateUI() {
+        coalDisplay.innerText = player.coal;
+        torchDisplay.innerText = torches.length;
+    }
+
+    // Расчет уровня освещенности клетки (от 0.0 - светло, до 0.96 - почти полная тьма)
+    function getDarknessLevel(x, y) {
+        // Слабый свет от самого игрока
+        let distPlayer = Math.hypot(x - player.x, y - player.y);
+        let minDarkness = Math.min(0.96, Math.max(0.15, (distPlayer - 1.2) * 0.28));
+
+        // Яркий свет от факелов
+        for (let t of torches) {
+            let distTorch = Math.hypot(x - t.x, y - t.y);
+            let flickerOffset = Math.sin(Date.now() * 0.01 + t.x) * 0.15;
+            let torchDarkness = Math.min(0.96, Math.max(0, (distTorch - 2.5 + flickerOffset) * 0.18));
+            if (torchDarkness < minDarkness) {
+                minDarkness = torchDarkness;
+            }
+        }
+        return minDarkness;
+    }
+
+    // Отрисовка
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 1. Отрисовка карты
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                let px = x * TILE_SIZE;
+                let py = y * TILE_SIZE;
+
+                if (map[y][x] === 0) {
+                    // Земля/пол
+                    ctx.fillStyle = '#26221e';
+                    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                    ctx.strokeStyle = '#1f1b18';
+                    ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
+                } else if (map[y][x] === 1) {
+                    // Камень
+                    ctx.fillStyle = '#4a4a4a';
+                    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                    ctx.fillStyle = '#3d3d3d';
+                    ctx.fillRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+                } else if (map[y][x] === 2) {
+                    // Камень с углем
+                    ctx.fillStyle = '#4a4a4a';
+                    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                    // Вкрапления угля
+                    ctx.fillStyle = '#121212';
+                    ctx.beginPath();
+                    ctx.arc(px + 12, py + 14, 6, 0, Math.PI * 2);
+                    ctx.arc(px + 26, py + 24, 7, 0, Math.PI * 2);
+                    ctx.arc(px + 24, py + 11, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // 2. Отрисовка факелов
+        for (let t of torches) {
+            let tx = t.x * TILE_SIZE + TILE_SIZE / 2;
+            let ty = t.y * TILE_SIZE + TILE_SIZE / 2;
+
+            // Свечение
+            let gradient = ctx.createRadialGradient(tx, ty, 5, tx, ty, TILE_SIZE * 3.5);
+            gradient.addColorStop(0, 'rgba(255, 170, 0, 0.35)');
+            gradient.addColorStop(1, 'rgba(255, 100, 0, 0)');
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(tx, ty, TILE_SIZE * 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Деревянная палка факела
+            ctx.fillStyle = '#6b4226';
+            ctx.fillRect(tx - 3, ty - 2, 6, 14);
+
+            // Огонь
+            ctx.fillStyle = Math.random() > 0.2 ? '#ff9900' : '#ffdd00';
+            ctx.beginPath();
+            ctx.arc(tx, ty - 5, 5 + Math.random() * 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 3. Отрисовка игрока и Железной кирки
+        let pCenterX = player.x * TILE_SIZE + TILE_SIZE / 2;
+        let pCenterY = player.y * TILE_SIZE + TILE_SIZE / 2;
+
+        // Тело шахтера
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(pCenterX - 10, pCenterY - 8, 20, 22);
+        // Голова и каска
+        ctx.fillStyle = '#fcd34d'; // Каска
+        ctx.beginPath();
+        ctx.arc(pCenterX, pCenterY - 10, 9, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#ffdbac'; // Лицо
+        ctx.fillRect(pCenterX - 7, pCenterY - 10, 14, 8);
+
+        // Отрисовка железной кирки
+        ctx.save();
+        ctx.translate(pCenterX + (player.facing * 8), pCenterY);
+        let swingAngle = player.swingTimer > 0 ? (player.facing * 0.8) : 0;
+        if (player.swingTimer > 0) player.swingTimer--;
+        ctx.rotate(swingAngle);
+
+        // Рукоять кирки
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-2, -14, 4, 20);
+        // Железный наконечник
+        ctx.strokeStyle = '#cbd5e1'; // Цвет железа
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, -10, 10, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.restore();
+
+        // 4. Частицы
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life--;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, 4, 4);
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // 5. Система темноты (Туман войны)
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                let darkness = getDarknessLevel(x, y);
+                if (darkness > 0) {
+                    ctx.fillStyle = `rgba(0, 0, 0, ${darkness})`;
+                    ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+            }
+        }
+
+        requestAnimationFrame(draw);
+    }
+
+    // Запуск
+    initMap();
+    updateUI();
+    draw();
+</script>
+</body>
+</html>
