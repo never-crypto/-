@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Выживание под землёй: Дракон глубин</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #09090b;
+            color: #f4f4f5;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        #ui {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            background: #18181b;
+            padding: 10px 18px;
+            border-radius: 8px;
+            border: 1px solid #27272a;
+            margin-bottom: 8px;
+            font-size: 14px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+            max-width: 960px;
+            justify-content: center;
+        }
+        .stat {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .val {
+            font-weight: bold;
+            color: #fbbf24;
+        }
+        .iron { color: #cbd5e1; }
+        .gold { color: #facc15; }
+        .diamond { color: #38bdf8; }
+        .hp { color: #f87171; }
+
+        #gameContainer {
+            position: relative;
+        }
+        canvas {
+            border: 3px solid #27272a;
+            border-radius: 6px;
+            box-shadow: 0 0 35px rgba(0, 0, 0, 0.95);
+            cursor: crosshair;
+            background-color: #000;
+            display: block;
+        }
+        #controls {
+            margin-top: 8px;
+            color: #a1a1aa;
+            font-size: 12.5px;
+            text-align: center;
+            max-width: 960px;
+            line-height: 1.4;
+        }
+        #message {
+            position: absolute;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(24, 24, 27, 0.95);
+            border: 1px solid #f59e0b;
+            color: #fef3c7;
+            padding: 8px 18px;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 14px;
+            opacity: 0;
+            transition: opacity 0.25s;
+            pointer-events: none;
+            z-index: 10;
+            white-space: nowrap;
+        }
+        #shopModal {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #18181b;
+            border: 2px solid #22c55e;
+            border-radius: 10px;
+            padding: 20px 24px;
+            width: 440px;
+            max-width: 90vw;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.9);
+            z-index: 20;
+        }
+        #shopModal h3 {
+            margin: 0 0 6px 0;
+            color: #4ade80;
+            font-size: 19px;
+        }
+        .shop-sub {
+            color: #a1a1aa;
+            font-size: 13px;
+            margin-bottom: 14px;
+        }
+        .shop-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #27272a;
+            padding: 10px 14px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            gap: 10px;
+        }
+        .shop-item-title {
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .shop-item-cost {
+            font-size: 12.5px;
+            color: #d4d4d8;
+            margin-top: 2px;
+        }
+        button {
+            background: #22c55e;
+            color: #052e16;
+            border: none;
+            border-radius: 5px;
+            padding: 7px 12px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 13px;
+            transition: background 0.15s, transform 0.1s;
+        }
+        button:hover:not(:disabled) {
+            background: #4ade80;
+        }
+        button:active:not(:disabled) {
+            transform: scale(0.97);
+        }
+        button:disabled {
+            background: #3f3f46;
+            color: #71717a;
+            cursor: not-allowed;
+        }
+        .close-btn {
+            width: 100%;
+            margin-top: 6px;
+            background: #3f3f46;
+            color: #f4f4f5;
+        }
+        .close-btn:hover {
+            background: #52525b;
+        }
+        #endOverlay {
+            display: none;
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 30;
+            border-radius: 6px;
+            text-align: center;
+            padding: 20px;
+        }
+        #endOverlay h2 {
+            font-size: 32px;
+            margin: 0 0 10px 0;
+        }
+        #endOverlay p {
+            color: #d4d4d8;
+            margin: 0 0 20px 0;
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div class="stat">❤️ HP: <span id="hpVal" class="hp">100</span></div>
+        <div class="stat">⛏️ Кирка: <span id="pickVal" class="val">Ур. 1</span></div>
+        <div class="stat">⚔️ Меч: <span id="swordVal" class="diamond">Нет</span></div>
+        <div class="stat">⚫ Уголь: <span id="coalVal" class="val">3</span></div>
+        <div class="stat">⛓️ Железо: <span id="ironVal" class="iron">0</span></div>
+        <div class="stat">🪙 Золото: <span id="goldVal" class="gold">0</span></div>
+        <div class="stat">💎 Алмазы: <span id="diamondVal" class="diamond">0</span></div>
+        <div class="stat">🧨 Динамит: <span id="dynamiteVal" class="val">1</span></div>
+        <div class="stat">🔥 Факелы: <span id="torchVal" class="val">0</span></div>
+        <div class="stat" id="bossUi">🐉 Дракон: <span id="bossHpVal" class="hp">250</span></div>
+    </div>
+
+    <div id="gameContainer">
+        <div id="message">Сообщение</div>
+        <canvas id="gameCanvas" width="880" height="560"></canvas>
+
+        <div id="shopModal">
+            <h3>🧙 Подземный торговец</h3>
+            <div class="shop-sub">Обменивайте руду и уголь на улучшение кирки и взрывчатку.</div>
+
+            <div class="shop-item">
+                <div>
+                    <div class="shop-item-title" id="upgradeTitle">Улучшить кирку → Ур. 2 (добыча золота)</div>
+                    <div class="shop-item-cost" id="upgradeCost">Нужно: 3 железа, 3 угля</div>
+                </div>
+                <button id="upgradeBtn" onclick="buyPickaxeUpgrade()">Улучшить</button>
+            </div>
+
+            <div class="shop-item">
+                <div>
+                    <div class="shop-item-title">🧨 Динамит (x1)</div>
+                    <div class="shop-item-cost">Нужно: 2 угля, 1 железо (клавиша G для установки)</div>
+                </div>
+                <button id="dynamiteBtn" onclick="buyDynamite()">Купить</button>
+            </div>
+
+            <button class="close-btn" onclick="closeShop()">Закрыть [E / Esc]</button>
+        </div>
+
+        <div id="endOverlay">
+            <h2 id="endTitle">Победа!</h2>
+            <p id="endDesc">Дракон глубин повержен!</p>
+            <button onclick="restartGame()" style="padding: 10px 22px; font-size: 15px;">Играть снова</button>
+        </div>
+    </div>
+
+    <div id="controls">
+        <b>WASD / Стрелки</b> — Движение &nbsp;|&nbsp;
+        <b>ЛКМ рядом</b> — Копать руду / бить дракона &nbsp;|&nbsp;
+        <b>F</b> — Факел (1 уголь) &nbsp;|&nbsp;
+        <b>G</b> — Поставить динамит &nbsp;|&nbsp;
+        <b>C</b> — Скрафтить алмазный меч (2 алмаза) &nbsp;|&nbsp;
+        <b>E</b> — Торговец
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const msgBox = document.getElementById('message');
+    const shopModal = document.getElementById('shopModal');
+
+    // Увеличенная карта
+    const TILE_SIZE = 40;
+    const COLS = 36;
+    const ROWS = 22;
+
+    // Типы клеток:
+    // 0 - пол
+    // 1 - камень
+    // 2 - уголь (ур. 1+)
+    // 3 - железо (ур. 1+)
+    // 4 - золото (ур. 2+)
+    // 5 - алмаз (ур. 3+)
+    const TILE = { FLOOR: 0, STONE: 1, COAL: 2, IRON: 3, GOLD: 4, DIAMOND: 5 };
+
+    let map = [];
+    let torches = [];
+    let dynamites = [];
+    let particles = [];
+    let fireballs = [];
+    let shopOpen = false;
+    let gameEnded = false;
+
+    const trader = { x: 7, y: 5 };
+
+    let player = {};
+    let dragon = {};
+    let camera = { x: 0, y: 0 };
+
+    function showMessage(text, isError = false) {
+        msgBox.innerText = text;
+        msgBox.style.borderColor = isError ? '#ef4444' : '#f59e0b';
+        msgBox.style.color = isError ? '#fecaca' : '#fef3c7';
+        msgBox.style.opacity = 1;
+        clearTimeout(showMessage._t);
+        showMessage._t = setTimeout(() => {
+            msgBox.style.opacity = 0;
+        }, 2200);
+    }
+
+    function clearArea(cx, cy, radius) {
+        for (let y = cy - radius; y <= cy + radius; y++) {
+            for (let x = cx - radius; x <= cx + radius; x++) {
+                if (x > 0 && x < COLS - 1 && y > 0 && y < ROWS - 1) {
+                    map[y][x] = TILE.FLOOR;
+                }
+            }
+        }
+    }
+
+    function initGame() {
+        gameEnded = false;
+        shopOpen = false;
+        shopModal.style.display = 'none';
+        document.getElementById('endOverlay').style.display = 'none';
+
+        player = {
+            x: 5,
+            y: 5,
+            hp: 100,
+            maxHp: 100,
+            pickaxeLevel: 1,
+            hasDiamondSword: false,
+            coal: 3,
+            iron: 0,
+            gold: 0,
+            diamond: 0,
+            dynamite: 1,
+            swingTimer: 0,
+            facing: 1,
+            invulnTimer: 0
+        };
+
+        dragon = {
+            x: COLS - 7,
+            y: ROWS - 6,
+            hp: 250,
+            maxHp: 250,
+            alive: true,
+            moveCooldown: 0,
+            attackCooldown: 0,
+            hitFlash: 0
+        };
+
+        torches = [];
+        dynamites = [];
+        particles = [];
+        fireballs = [];
+
+        map = Array.from({ length: ROWS }, (_, y) =>
+            Array.from({ length: COLS }, (_, x) => {
+                if (x === 0 || x === COLS - 1 || y === 0 || y === ROWS - 1) {
+                    return TILE.STONE;
+                }
+                const distToStart = Math.hypot(x - player.x, y - player.y);
+                const distToDragon = Math.hypot(x - dragon.x, y - dragon.y);
+
+                // Ближе к дракону чаще встречаются редкие руды
+                const depthFactor = Math.min(1, Math.hypot(x, y) / Math.hypot(COLS, ROWS));
+                const r = Math.random();
+
+                if (r < 0.28) return TILE.FLOOR;
+
+                if (depthFactor > 0.62) {
+                    if (r < 0.44) return TILE.STONE;
+                    if (r < 0.56) return TILE.COAL;
+                    if (r < 0.70) return TILE.IRON;
+                    if (r < 0.86) return TILE.GOLD;
+                    return TILE.DIAMOND;
+                } else if (depthFactor > 0.30) {
+                    if (r < 0.54) return TILE.STONE;
+                    if (r < 0.70) return TILE.COAL;
+                    if (r < 0.88) return TILE.IRON;
+                    if (r < 0.97) return TILE.GOLD;
+                    return TILE.DIAMOND;
+                } else {
+                    if (r < 0.64) return TILE.STONE;
+                    if (r < 0.84) return TILE.COAL;
+                    if (r < 0.97) return TILE.IRON;
+                    return TILE.GOLD;
+                }
+            })
+        );
+
+        // Расчищаем базу игрока с торговцем и арену дракона
+        clearArea(player.x, player.y, 2);
+        clearArea(trader.x, trader.y, 1);
+        clearArea(dragon.x, dragon.y, 3);
+
+        // Прокладываем несколько соединительных туннелей к центру и логову дракона
+        let tx = player.x;
+        let ty = player.y;
+        while (tx !== dragon.x || ty !== dragon.y) {
+            map[ty][tx] = TILE.FLOOR;
+            if (Math.random() < 0.5 && tx !== dragon.x) {
+                tx += Math.sign(dragon.x - tx);
+            } else if (ty !== dragon.y) {
+                ty += Math.sign(dragon.y - ty);
+            } else if (tx !== dragon.x) {
+                tx += Math.sign(dragon.x - tx);
+            }
+        }
+
+        updateUI();
+        updateShopUI();
+    }
+
+    function spawnParticles(x, y, color, count = 8) {
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x: x * TILE_SIZE + TILE_SIZE / 2,
+                y: y * TILE_SIZE + TILE_SIZE / 2,
+                vx: (Math.random() - 0.5) * 6.5,
+                vy: (Math.random() - 0.5) * 6.5,
+                life: 18 + Math.random() * 10,
+                color
+            });
+        }
+    }
+
+    function openShop() {
+        const dist = Math.hypot(player.x - trader.x, player.y - trader.y);
+        if (dist > 2.2) {
+            showMessage('Подойдите ближе к торговцу, чтобы поторговать [E].', true);
+            return;
+        }
+        shopOpen = true;
+        updateShopUI();
+        shopModal.style.display = 'block';
+    }
+
+    function closeShop() {
+        shopOpen = false;
+        shopModal.style.display = 'none';
+    }
+
+    function updateShopUI() {
+        const titleEl = document.getElementById('upgradeTitle');
+        const costEl = document.getElementById('upgradeCost');
+        const btnEl = document.getElementById('upgradeBtn');
+        const dynBtn = document.getElementById('dynamiteBtn');
+
+        if (player.pickaxeLevel === 1) {
+            titleEl.textContent = 'Улучшить кирку → Ур. 2 (добыча золота)';
+            costEl.textContent = 'Нужно: 3 железа, 3 угля';
+            btnEl.disabled = !(player.iron >= 3 && player.coal >= 3);
+            btnEl.textContent = 'Улучшить';
+        } else if (player.pickaxeLevel === 2) {
+            titleEl.textContent = 'Улучшить кирку → Ур. 3 (добыча алмазов)';
+            costEl.textContent = 'Нужно: 4 золота, 4 угля';
+            btnEl.disabled = !(player.gold >= 4 && player.coal >= 4);
+            btnEl.textContent = 'Улучшить';
+        } else {
+            titleEl.textContent = 'Кирка максимального уровня (Ур. 3)';
+            costEl.textContent = 'Доступна добыча всех руд, включая алмазы';
+            btnEl.disabled = true;
+            btnEl.textContent = 'Макс.';
+        }
+
+        dynBtn.disabled = !(player.coal >= 2 && player.iron >= 1);
+    }
+
+    function buyPickaxeUpgrade() {
+        if (player.pickaxeLevel === 1 && player.iron >= 3 && player.coal >= 3) {
+            player.iron -= 3;
+            player.coal -= 3;
+            player.pickaxeLevel = 2;
+            showMessage('Кирка улучшена до Ур. 2! Теперь можно добывать золото.');
+        } else if (player.pickaxeLevel === 2 && player.gold >= 4 && player.coal >= 4) {
+            player.gold -= 4;
+            player.coal -= 4;
+            player.pickaxeLevel = 3;
+            showMessage('Кирка улучшена до Ур. 3! Теперь можно добывать алмазы.');
+        }
+        updateUI();
+        updateShopUI();
+    }
+
+    function buyDynamite() {
+        if (player.coal >= 2 && player.iron >= 1) {
+            player.coal -= 2;
+            player.iron -= 1;
+            player.dynamite++;
+            showMessage('Куплен 1 динамит! Нажмите G, чтобы установить.');
+            updateUI();
+            updateShopUI();
+        }
+    }
+
+    function craftDiamondSword() {
+        if (player.hasDiamondSword) {
+            showMessage('Алмазный меч уже скрафчен!');
+            return;
+        }
+        if (player.diamond >= 2) {
+            player.diamond -= 2;
+            player.hasDiamondSword = true;
+            showMessage('Скрафчен Алмазный меч! Время бросить вызов дракону!');
+            updateUI();
+        } else {
+            showMessage('Нужно 2 алмаза для создания алмазного меча!', true);
+        }
+    }
+
+    function placeTorch() {
+        const exists = torches.some(t => t.x === player.x && t.y === player.y);
+        if (exists) {
+            showMessage('Здесь уже стоит факел!', true);
+            return;
+        }
+        if (player.coal > 0) {
+            player.coal--;
+            torches.push({ x: player.x, y: player.y });
+            updateUI();
+        } else {
+            showMessage('Нужен 1 уголь для факела!', true);
+        }
+    }
+
+    function placeDynamite() {
+        if (player.dynamite <= 0) {
+            showMessage('Нет динамита! Купите его у торговца [E].', true);
+            return;
+        }
+        const exists = dynamites.some(d => d.x === player.x && d.y === player.y);
+        if (exists) {
+            showMessage('Динамит уже заложен здесь!', true);
+            return;
+        }
+        player.dynamite--;
+        dynamites.push({
+            x: player.x,
+            y: player.y,
+            timer: 90 // ~1.5 сек при 60 fps
+        });
+        showMessage('Динамит установлен! Отойдите подальше...');
+        updateUI();
+    }
+
+    function detonateDynamite(d) {
+        spawnParticles(d.x, d.y, '#f97316', 24);
+        spawnParticles(d.x, d.y, '#ef4444', 16);
+
+        const radius = 2;
+        for (let y = d.y - radius; y <= d.y + radius; y++) {
+            for (let x = d.x - radius; x <= d.x + radius; x++) {
+                if (x <= 0 || x >= COLS - 1 || y <= 0 || y >= ROWS - 1) continue;
+                if (Math.hypot(x - d.x, y - d.y) <= 2.3) {
+                    const t = map[y][x];
+                    if (t !== TILE.FLOOR) {
+                        // Динамит разрушает породу, но руды выпадают только если хватает уровня кирки (или с шансом при взрыве)
+                        if (t === TILE.COAL) player.coal++;
+                        else if (t === TILE.IRON && player.pickaxeLevel >= 1) player.iron++;
+                        else if (t === TILE.GOLD && player.pickaxeLevel >= 2) player.gold++;
+                        else if (t === TILE.DIAMOND && player.pickaxeLevel >= 3) player.diamond++;
+
+                        map[y][x] = TILE.FLOOR;
+                        spawnParticles(x, y, '#78716c', 5);
+                    }
+                }
+            }
+        }
+
+        // Урон дракону, если попал взрывной волной
+        if (dragon.alive && Math.hypot(dragon.x - d.x, dragon.y - d.y) <= 2.8) {
+            damageDragon(45);
+        }
+
+        // Урон игроку, если стоит слишком близко
+        if (Math.hypot(player.x - d.x, player.y - d.y) <= 1.5) {
+            damagePlayer(25);
+        }
+
+        updateUI();
+    }
+
+    function damageDragon(amount) {
+        if (!dragon.alive) return;
+        dragon.hp = Math.max(0, dragon.hp - amount);
+        dragon.hitFlash = 10;
+        spawnParticles(dragon.x, dragon.y, '#ef4444', 12);
+        if (dragon.hp <= 0) {
+            dragon.alive = false;
+            spawnParticles(dragon.x, dragon.y, '#fbbf24', 35);
+            endGame(true);
+        }
+        updateUI();
+    }
+
+    function damagePlayer(amount) {
+        if (gameEnded || player.invulnTimer > 0) return;
+        player.hp = Math.max(0, player.hp - amount);
+        player.invulnTimer = 35;
+        spawnParticles(player.x, player.y, '#f87171', 10);
+        if (player.hp <= 0) {
+            endGame(false);
+        }
+        updateUI();
+    }
+
+    function endGame(victory) {
+        gameEnded = true;
+        closeShop();
+        const overlay = document.getElementById('endOverlay');
+        const title = document.getElementById('endTitle');
+        const desc = document.getElementById('endDesc');
+        if (victory) {
+            title.textContent = '🐉 Победа над драконом!';
+            title.style.color = '#4ade80';
+            desc.textContent = 'Вы покорили глубины, добыли редкие руды и одолели босса!';
+        } else {
+            title.textContent = '💀 Вы погибли в шахте';
+            title.style.color = '#f87171';
+            desc.textContent = 'Подземные опасности оказались сильнее. Попробуйте подготовиться лучше!';
+        }
+        overlay.style.display = 'flex';
+    }
+
+    function restartGame() {
+        initGame();
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (gameEnded) return;
+        const key = e.key.toLowerCase();
+
+        if (key === 'escape' && shopOpen) {
+            closeShop();
+            return;
+        }
+
+        if (key === 'e' || key === 'у') {
+            if (shopOpen) closeShop();
+            else openShop();
+            return;
+        }
+
+        if (shopOpen) return;
+
+        let nx = player.x;
+        let ny = player.y;
+
+        if (key === 'w' || key === 'ц' || key === 'arrowup') ny--;
+        if (key === 's' || key === 'ы' || key === 'arrowdown') ny++;
+        if (key === 'a' || key === 'ф' || key === 'arrowleft') { nx--; player.facing = -1; }
+        if (key === 'd' || key === 'в' || key === 'arrowright') { nx++; player.facing = 1; }
+
+        if (nx !== player.x || ny !== player.y) {
+            if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
+                const blockedByDragon = dragon.alive && dragon.x === nx && dragon.y === ny;
+                const blockedByTrader = trader.x === nx && trader.y === ny;
+                if (map[ny][nx] === TILE.FLOOR && !blockedByDragon && !blockedByTrader) {
+                    player.x = nx;
+                    player.y = ny;
+                }
+            }
+        }
+
+        if (key === 'f' || key === 'а') placeTorch();
+        if (key === 'g' || key === 'п') placeDynamite();
+        if (key === 'c' || key === 'с') craftDiamondSword();
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+        if (shopOpen || gameEnded) return;
+
+        const rect = canvas.getBoundingClientRect();
+        const worldX = e.clientX - rect.left + camera.x;
+        const worldY = e.clientY - rect.top + camera.y;
+        const clickX = Math.floor(worldX / TILE_SIZE);
+        const clickY = Math.floor(worldY / TILE_SIZE);
+
+        const dist = Math.max(Math.abs(clickX - player.x), Math.abs(clickY - player.y));
+        if (dist !== 1) return;
+
+        if (clickX < player.x) player.facing = -1;
+        if (clickX > player.x) player.facing = 1;
+        player.swingTimer = 11;
+
+        // Атака дракона в ближнем бою
+        if (dragon.alive && clickX === dragon.x && clickY === dragon.y) {
+            if (player.hasDiamondSword) {
+                damageDragon(35);
+                showMessage('Удар алмазным мечом! (-35 HP дракону)');
+            } else {
+                damageDragon(6);
+                showMessage('Слабый удар киркой (-6 HP). Скрафтите алмазный меч [C] за 2 алмаза!', true);
+            }
+            return;
+        }
+
+        if (clickX <= 0 || clickX >= COLS - 1 || clickY <= 0 || clickY >= ROWS - 1) return;
+
+        const tileType = map[clickY][clickX];
+        if (tileType === TILE.FLOOR) return;
+
+        if (tileType === TILE.STONE) {
+            map[clickY][clickX] = TILE.FLOOR;
+            spawnParticles(clickX, clickY, '#78716c');
+        } else if (tileType === TILE.COAL) {
+            player.coal++;
+            map[clickY][clickX] = TILE.FLOOR;
+            spawnParticles(clickX, clickY, '#18181b');
+        } else if (tileType === TILE.IRON) {
+            if (player.pickaxeLevel >= 1) {
+                player.iron++;
+                map[clickY][clickX] = TILE.FLOOR;
+                spawnParticles(clickX, clickY, '#cbd5e1');
+            }
+        } else if (tileType === TILE.GOLD) {
+            if (player.pickaxeLevel >= 2) {
+                player.gold++;
+                map[clickY][clickX] = TILE.FLOOR;
+                spawnParticles(clickX, clickY, '#facc15');
+            } else {
+                showMessage('Нужна кирка Ур. 2 для добычи золота! Торговец — клавиша E.', true);
+            }
+        } else if (tileType === TILE.DIAMOND) {
+            if (player.pickaxeLevel >= 3) {
+                player.diamond++;
+                map[clickY][clickX] = TILE.FLOOR;
+                spawnParticles(clickX, clickY, '#38bdf8');
+            } else {
+                showMessage('Нужна кирка Ур. 3 для добычи алмазов! Торговец — клавиша E.', true);
+            }
+        }
+
+        updateUI();
+    });
+
+    function updateUI() {
+        document.getElementById('hpVal').textContent = player.hp;
+        document.getElementById('pickVal').textContent = `Ур. ${player.pickaxeLevel}`;
+        const swordEl = document.getElementById('swordVal');
+        swordEl.textContent = player.hasDiamondSword ? 'Алмазный' : 'Нет';
+        swordEl.style.color = player.hasDiamondSword ? '#38bdf8' : '#71717a';
+
+        document.getElementById('coalVal').textContent = player.coal;
+        document.getElementById('ironVal').textContent = player.iron;
+        document.getElementById('goldVal').textContent = player.gold;
+        document.getElementById('diamondVal').textContent = player.diamond;
+        document.getElementById('dynamiteVal').textContent = player.dynamite;
+        document.getElementById('torchVal').textContent = torches.length;
+        document.getElementById('bossHpVal').textContent = dragon.alive ? `${dragon.hp}/${dragon.maxHp}` : 'ПОВЕРЖЕН';
+    }
+
+    function updateLogic() {
+        if (gameEnded) return;
+
+        if (player.invulnTimer > 0) player.invulnTimer--;
+
+        // Обновление динамита
+        for (let i = dynamites.length - 1; i >= 0; i--) {
+            dynamites[i].timer--;
+            if (dynamites[i].timer <= 0) {
+                const d = dynamites[i];
+                dynamites.splice(i, 1);
+                detonateDynamite(d);
+            }
+        }
+
+        // Поведение босса-дракона, если игрок подошёл достаточно близко
+        if (dragon.alive) {
+            if (dragon.hitFlash > 0) dragon.hitFlash--;
+            const distToPlayer = Math.hypot(player.x - dragon.x, player.y - dragon.y);
+
+            if (distToPlayer < 11) {
+                if (dragon.moveCooldown > 0) dragon.moveCooldown--;
+                else {
+                    dragon.moveCooldown = 36;
+                    const dx = Math.sign(player.x - dragon.x);
+                    const dy = Math.sign(player.y - dragon.y);
+                    const candidates = [
+                        { x: dragon.x + dx, y: dragon.y },
+                        { x: dragon.x, y: dragon.y + dy },
+                        { x: dragon.x + dx, y: dragon.y + dy }
+                    ];
+                    for (const c of candidates) {
+                        if (c.x > 0 && c.x < COLS - 1 && c.y > 0 && c.y < ROWS - 1) {
+                            if (map[c.y][c.x] !== TILE.FLOOR) {
+                                map[c.y][c.x] = TILE.FLOOR;
+                                spawnParticles(c.x, c.y, '#78716c', 4);
+                            }
+                            if (!(c.x === player.x && c.y === player.y) && !(c.x === trader.x && c.y === trader.y)) {
+                                dragon.x = c.x;
+                                dragon.y = c.y;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // Атака в упор или огненный шар
+                if (distToPlayer <= 1.5 && dragon.attackCooldown <= 0) {
+                    dragon.attackCooldown = 55;
+                    damagePlayer(18);
+                    showMessage('Дракон ударил вас! (-18 HP)', true);
+                } else if (dragon.attackCooldown > 0) {
+                    dragon.attackCooldown--;
+                } else if (distToPlayer <= 8) {
+                    dragon.attackCooldown = 9
